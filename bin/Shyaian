@@ -36,7 +36,7 @@ try:
             speeds = [random.choice([1, 1, 1, 2]) for _ in range(width)]
             colors = [random.choice(['g', 'g', 'g', 'r']) for _ in range(width)]
         grid = [[' ' for _ in range(width)] for _ in range(height)]
-        title = ' SHYAIAN ' 
+        title = ' SHYAIAN HACKING TOOL' 
         start = max(0, (width - len(title)) // 2)
         for i, ch in enumerate(title[:width]):
             if start + i < width:
