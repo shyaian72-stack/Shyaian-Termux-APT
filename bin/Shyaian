@@ -1,77 +1,74 @@
-#!/data/data/com.termux/files/usr/bin/bash
-# Shyaian - cmatrix-style falling green characters (offline demo)
-set -u
+#!/usr/bin/env python3
+import os, sys, time, random, shutil, signal
 
-[ -t 1 ] || { echo "Shyaian needs an interactive terminal."; exit 1; }
+GREEN = '\033[32m'
+BRIGHT_GREEN = '\033[92m'
+RED = '\033[31m'
+BRIGHT_RED = '\033[91m'
+WHITE = '\033[97m'
+RESET = '\033[0m'
+HIDE = '\033[?25l'
+SHOW = '\033[?25h'
+CLEAR = '\033[2J\033[H'
+CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@#$%&*+-=<>?'
+running = True
 
-cleanup() {
-  printf '\033[0m\033[?25h\033[2J\033[H'
-  exit 0
-}
-trap cleanup INT TERM HUP
-trap 'printf "\033[0m\033[?25h"' EXIT
+def stop(*_):
+    global running
+    running = False
 
-cols="$(tput cols 2>/dev/null || echo 60)"
-rows="$(tput lines 2>/dev/null || echo 24)"
-[ "$cols" -lt 10 ] && cols=10
-[ "$rows" -lt 5 ] && rows=5
-tput civis 2>/dev/null || true
-printf '\033[2J\033[H'
+signal.signal(signal.SIGINT, stop)
+signal.signal(signal.SIGTERM, stop)
 
-# Keep one falling stream state per column.
-declare -a head speed length
-for ((x=1; x<=cols; x++)); do
-  head[$x]=$(( -(RANDOM % rows) ))
-  speed[$x]=$(( 1 + RANDOM % 3 ))
-  length[$x]=$(( 4 + RANDOM % 14 ))
-done
-
-chars='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz@#$%&*+-=<>?'
-frame=0
-while :; do
-  # Adapt to terminal resizing.
-  newcols="$(tput cols 2>/dev/null || echo "$cols")"
-  newrows="$(tput lines 2>/dev/null || echo "$rows")"
-  if [ "$newcols" -ne "$cols" ] || [ "$newrows" -ne "$rows" ]; then
-    cols="$newcols"; rows="$newrows"
-    [ "$cols" -lt 10 ] && cols=10
-    [ "$rows" -lt 5 ] && rows=5
-    declare -a head speed length
-    for ((x=1; x<=cols; x++)); do
-      head[$x]=$(( -(RANDOM % rows) ))
-      speed[$x]=$(( 1 + RANDOM % 3 ))
-      length[$x]=$(( 4 + RANDOM % 14 ))
-    done
-    printf '\033[2J\033[H'
-  fi
-
-  for ((x=1; x<=cols; x++)); do
-    # Each column moves at a slightly different speed.
-    if (( frame % speed[x] == 0 )); then
-      head[x]=$(( head[x] + 1 ))
-      y=${head[x]}
-      if (( y >= 1 && y <= rows )); then
-        idx=$(( RANDOM % ${#chars} ))
-        ch="${chars:$idx:1}"
-        # Bright white/green leading character, darker green trail.
-        printf '\033[%d;%dH\033[1;97m%s' "$y" "$x" "$ch"
-        taily=$(( y - length[x] ))
-        if (( taily >= 1 && taily <= rows )); then
-          idx=$(( RANDOM % ${#chars} ))
-          ch="${chars:$idx:1}"
-          printf '\033[%d;%dH\033[32m%s' "$taily" "$x" "$ch"
-        fi
-        erasey=$(( y - length[x] - 1 ))
-        if (( erasey >= 1 && erasey <= rows )); then
-          printf '\033[%d;%dH ' "$erasey" "$x"
-        fi
-      elif (( y > rows + length[x] )); then
-        head[x]=$(( -(RANDOM % rows) ))
-        speed[x]=$(( 1 + RANDOM % 3 ))
-        length[x]=$(( 4 + RANDOM % 14 ))
-      fi
-    fi
-  done
-  frame=$((frame + 1))
-  sleep 0.045
-done
+try:
+    print(CLEAR + HIDE, end='', flush=True)
+    width, height = shutil.get_terminal_size((80, 24))
+    heads = [random.randint(-height, 0) for _ in range(width)]
+    lengths = [random.randint(4, max(5, height // 2)) for _ in range(width)]
+    speeds = [random.choice([1, 1, 1, 2]) for _ in range(width)]
+    colors = [random.choice(['g', 'g', 'g', 'r']) for _ in range(width)]
+    tick = 0
+    while running:
+        width, height = shutil.get_terminal_size((80, 24))
+        if len(heads) != width:
+            heads = [random.randint(-height, 0) for _ in range(width)]
+            lengths = [random.randint(4, max(5, height // 2)) for _ in range(width)]
+            speeds = [random.choice([1, 1, 1, 2]) for _ in range(width)]
+            colors = [random.choice(['g', 'g', 'g', 'r']) for _ in range(width)]
+        grid = [[' ' for _ in range(width)] for _ in range(height)]
+        title = ' SHYAIAN ' 
+        start = max(0, (width - len(title)) // 2)
+        for i, ch in enumerate(title[:width]):
+            if start + i < width:
+                grid[0][start + i] = ch
+        for x in range(width):
+            head = heads[x]
+            for tail in range(lengths[x]):
+                y = head - tail
+                if 1 <= y < height:
+                    grid[y][x] = random.choice(CHARS)
+            heads[x] += speeds[x]
+            if heads[x] - lengths[x] > height:
+                heads[x] = random.randint(-height // 2, 0)
+                lengths[x] = random.randint(4, max(5, height // 2))
+                speeds[x] = random.choice([1, 1, 1, 2])
+                colors[x] = random.choice(['g', 'g', 'g', 'r'])
+        out = [CLEAR]
+        for y, row in enumerate(grid):
+            line = []
+            for x, ch in enumerate(row):
+                if ch == ' ':
+                    line.append(' ')
+                elif y == 0:
+                    line.append(BRIGHT_RED + ch + RESET)
+                elif colors[x] == 'r':
+                    line.append((BRIGHT_RED if y == heads[x]-1 else RED) + ch + RESET)
+                else:
+                    line.append((WHITE if y == heads[x]-1 else GREEN) + ch + RESET)
+            out.append(''.join(line))
+        sys.stdout.write('\033[H' + '\n'.join(out[1:]))
+        sys.stdout.flush()
+        time.sleep(0.09)
+finally:
+    sys.stdout.write(RESET + SHOW + '\n')
+    sys.stdout.flush()
